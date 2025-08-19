@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Knight’s Tour (Animated & Numbered)</title>
+  <style>
+    :root {
+      --board-size: 520px;
+      --cell: calc(var(--board-size) / 8);
+      --accent: #0ea5e9;
+      --tile-dark: #769656;
+      --tile-light: #eeeed2;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 24px; font-family: sans-serif;
+      background: linear-gradient(180deg, #0f172a 0%, #111827 100%);
+      display: grid; place-items: start center; min-height: 100svh;
+      color: #e5e7eb;
+    }
+
+    .board {
+      width: var(--board-size); height: var(--board-size);
+      display: grid; grid-template-columns: repeat(8,1fr); grid-template-rows: repeat(8,1fr);
+      border-radius: 14px; overflow: hidden; border: 2px solid rgba(255,255,255,.12);
+      position: relative;
+    }
+
+    .cell { width: var(--cell); height: var(--cell); display: grid; place-items: center; position: relative; font-weight: 700; }
+    .cell.light { background: var(--tile-light); color: #111827; }
+    .cell.dark { background: var(--tile-dark); color: #0b0f16; }
+
+    .cell .step-number {
+      position: absolute; font-size: .8rem; font-weight: bold; color: red; top: 50%; left: 50%; transform: translate(-50%,-50%);
+      z-index: 1;
+    }
+
+    .path-line { position: absolute; z-index: 0; pointer-events: none; }
+
+    .knight {
+      position: absolute; width: var(--cell); height: var(--cell); display: grid; place-items: center; font-size: calc(var(--cell)*.7);
+      transition: transform var(--speed,350ms) ease; z-index: 5; filter: drop-shadow(0 6px 10px rgba(0,0,0,.35));
+    }
+
+    .controls { margin-top: 16px; display: flex; gap: 8px; }
+    button { padding: 6px 12px; cursor: pointer; border-radius: 8px; border: none; background: var(--accent); color: white; font-weight: bold; }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+  </style>
+</head>
+<body>
+  <div class="board" id="board"></div>
+  <div class="controls">
+    <button id="btn-generate">تولید مسیر تصادفی</button>
+    <button id="btn-play">شروع ▶</button>
+    <button id="btn-reset">بازنشانی</button>
+    <label>سرعت: <input type="range" id="speed" min="50" max="800" value="350"> <span id="speed-val">350ms</span></label>
+  </div>
+
+ <!-- فقط بخش <script> را جایگزین کنید -->
+<script>
+    const boardEl = document.getElementById('board');
+    const cells = [];
+    for(let y=0;y<8;y++){
+      for(let x=0;x<8;x++){
+        const c=document.createElement('div');
+        c.className=(x+y)%2===0?'cell light':'cell dark';
+        c.dataset.x=x; c.dataset.y=y;
+        boardEl.appendChild(c);
+        cells.push(c);
+      }
+    }
+    const idx=(x,y)=>y*8+x;
+    const onBoard=(x,y)=>x>=0&&x<8&&y>=0&&y<8;
+    const moves=[[1,2],[2,1],[2,-1],[1,-2],[-1,-2],[-2,-1],[-2,1],[-1,2]];
+    function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
+    function degree(x,y,visited){let c=0;for(const [dx,dy] of moves){const nx=x+dx,ny=y+dy;if(onBoard(nx,ny)&&!visited[idx(nx,ny)])c++;}return c;}
+    function orderMoves(x,y,visited){const opts=[];for(const [dx,dy] of moves){const nx=x+dx,ny=y+dy;if(onBoard(nx,ny)&&!visited[idx(nx,ny)])opts.push({x:nx,y:ny,d:degree(nx,ny,visited)});}shuffle(opts);opts.sort((a,b)=>a.d-b.d);return opts;}
+    function isKnightMove(ax,ay,bx,by){const dx=Math.abs(ax-bx),dy=Math.abs(ay-by);return(dx===1&&dy===2)||(dx===2&&dy===1);}
+    
+    const knightEl=document.createElement('div');
+    knightEl.className='knight';
+    knightEl.innerHTML='♞';
+    boardEl.appendChild(knightEl);
+    
+    const setKnightPos=(x,y)=>{
+      const tx=x*(boardEl.clientWidth/8), ty=y*(boardEl.clientHeight/8);
+      knightEl.style.transform=`translate(${tx}px,${ty}px)`;
+    };
+    
+    function findClosedTour(sx,sy,maxAttempts=400){
+      for(let attempt=1;attempt<=maxAttempts;attempt++){
+        const path=Array(64).fill(null),visited=Array(64).fill(false);
+        path[0]={x:sx,y:sy}; visited[idx(sx,sy)]=true;
+        if(dfs(sx,sy,1)) return path;
+        function dfs(x,y,step){
+          if(step===64) return isKnightMove(x,y,sx,sy);
+          const opts=orderMoves(x,y,visited);
+          for(const o of opts){
+            const i=idx(o.x,o.y); visited[i]=true; path[step]={x:o.x,y:o.y};
+            if(dfs(o.x,o.y,step+1)) return true;
+            visited[i]=false; path[step]=null;
+          }
+          return false;
+        }
+      }
+      return null;
+    }
+    
+    let tour=null, stepIndex=0, timer=null;
+    const btnGen=document.getElementById('btn-generate');
+    const btnPlay=document.getElementById('btn-play');
+    const btnReset=document.getElementById('btn-reset');
+    const speedInput=document.getElementById('speed');
+    const speedVal=document.getElementById('speed-val');
+    
+    function resetBoard(){
+      cells.forEach(c=>{c.classList.remove('visited'); c.innerHTML='';});
+      stepIndex=0; tour=null;
+      setKnightPos(0,7);
+      // remove existing lines
+      document.querySelectorAll('.path-line').forEach(l=>l.remove());
+    }
+    
+    function renderNumbers(){
+      if(!tour) return;
+      tour.forEach((p,i)=>{
+        const c=cells[idx(p.x,p.y)];
+        const sn=document.createElement('div'); sn.className='step-number'; sn.textContent=i+1;
+        c.appendChild(sn);
+      });
+    }
+    
+    function animate(){
+      if(!tour || timer) return;
+      stepIndex=0;
+      timer=setInterval(()=>{
+        if(stepIndex>=tour.length){
+          clearInterval(timer); timer=null; btnPlay.textContent='پخش مجدد ▶';
+          return;
+        }
+        const p=tour[stepIndex];
+        setKnightPos(p.x,p.y);
+        cells[idx(p.x,p.y)].classList.add('visited');
+    
+        // draw line to next step
+        if(stepIndex>0){
+          const prev=tour[stepIndex-1];
+          const line=document.createElement('div'); line.className='path-line';
+          const cellSize=boardEl.clientWidth/8;
+          const x1=prev.x*cellSize + cellSize/2, y1=prev.y*cellSize + cellSize/2;
+          const x2=p.x*cellSize + cellSize/2, y2=p.y*cellSize + cellSize/2;
+          const length=Math.hypot(x2-x1,y2-y1), angle=Math.atan2(y2-y1,x2-x1)*180/Math.PI;
+          line.style.width=length+'px'; line.style.height='2px';
+          line.style.background='rgba(255,0,0,0.4)'; line.style.position='absolute';
+          line.style.top=y1+'px'; line.style.left=x1+'px';
+          line.style.transformOrigin='0 0'; line.style.transform=`rotate(${angle}deg)`;
+          boardEl.appendChild(line);
+        }
+    
+        stepIndex++;
+      }, parseInt(speedInput.value));
+    }
+    
+    function togglePlay(){ if(timer){ clearInterval(timer); timer=null; btnPlay.textContent='ادامه ▶'; } else animate(); }
+    
+    btnGen.addEventListener('click',()=>{
+      resetBoard();
+      const sx=Math.floor(Math.random()*8), sy=Math.floor(Math.random()*8);
+      tour=findClosedTour(sx,sy,600);
+      if(tour){ renderNumbers(); btnPlay.removeAttribute('disabled'); setKnightPos(sx,sy); }
+      else {alert('مسیر یافت نشد — دوباره تلاش کنید'); btnPlay.setAttribute('disabled','disabled');}
+    });
+    btnPlay.addEventListener('click',togglePlay);
+    btnReset.addEventListener('click',()=>{resetBoard();});
+    speedInput.addEventListener('input',()=>{speedVal.textContent=speedInput.value+'ms';});
+    
+    speedVal.textContent=speedInput.value+'ms';
+    setKnightPos(0,7);
+    </script>
+    
+</body>
+</html>
